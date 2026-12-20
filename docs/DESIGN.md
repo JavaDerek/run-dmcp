@@ -457,6 +457,52 @@ are not a declaration). Also refused: an unknown resource or another game's, one
 twice, a non-positive or non-finite `unit`, a negative or non-finite `elapsed` (time does not run
 backward), `decimals` outside the integers 0 to 15, a non-finite value or rate.
 
+### 5.7 Positions within a location, and putting a holder's things down (2026-12-20)
+
+The first real caller is clock-driven, its units have durations, and it needs to see one character
+standing in another's way. Rule 1 holds (a real caller; nothing imagined), and rule 2 holds: no query
+below returns blocked, free, full or taken. Each is a row the caller reads.
+
+**Decided, 2026-12-20: a spot is a projected kind of its own (`spots`), not a child location.**
+Locations do not nest (there is no parent column). Nesting them would add a parent, an anchor and a
+capacity to every location and put every spot wherever locations are listed as places a story is set;
+a spot is a position, not a place. A spot is `{ location_id, anchor_item_id?, capacity?, way? }`: the
+location it is within, the item it is at or in front of, a capacity the engine stores and **never
+enforces**, and its way. Being the ninth kind in `PROJECTED_TABLES`, each column reads at a past `t`
+like any other and a `create` leg with `entityKind: "spot"` makes one in a resolution; `createSpot` is
+the setup path. No MCP tool: a caller of this has the library, and a tool would be a second path.
+
+**Decided, 2026-12-20: occupancy is `characters.spot_id`, nullable, written with the existing `set`.**
+`NULL` mints no fact, so a game written before this change has the same facts, checkpoint and export
+after it (pinned by a test that removes the column and the table and starts again). A `set` of
+`spot_id` is refused, before any write, when the spot is no spot of that game; nothing else is checked:
+not capacity, not whether the spot's location is the character's, which are the caller's policy.
+
+**Decided, 2026-12-20: a way is a column, `spots.way`, a JSON list of spot ids, and not a relation
+table.** A way to a spot is the ordered spots one passes over to reach it, and a spot may lie on any
+number of ways (it may appear in many spots' lists), so many-to-many is met. A relation of `(to_spot,
+step, over_spot)` would have to be versioned to change at all, and rule 7 forbids a table that
+versions what `facts` already versions; as a column the way changes by `set`, is closed and opened as
+an interval, and reads at any past `t`. The cost: the list is checked when written (each id an
+existing spot of the game, no repeat, not the spot itself; a refusal says so) but not when a spot it
+names is later destroyed. A way read at `t` leaves such a step out and the rest keep their step numbers.
+
+**Decided, 2026-12-20: two queries, rows only, at `t`.** `spotsAt({ gameId, t, locationId?,
+anchorItemId? })` returns `{ spotId, locationId, anchorItemId, capacity, way, occupants }` for the spots
+in the location and/or anchored to the item (one of the two is required), in creation order, occupants
+the character ids on each in creation order. `occupantsAlongWay({ gameId, t, spotId })` returns
+`{ spotId, step, capacity, occupants }` ordered by `step`: `step` 0 is the first spot passed over, and
+the **target is the last row**, its step the number of spots in its way; a spot with no way answers
+with itself alone at step 0. A spot that is no spot at `t` is refused. The key sets are pinned by a
+test so a verdict field cannot arrive unnoticed.
+
+**Decided, 2026-12-20: `returnHeldItems({ gameId, t, holderId, locationId, keep })` returns the `set`
+changes that put down what a holder carries.** For each item the character owns at `t` (owner type
+`character`) and is not in `keep`, in creation order, an `owner_id` set to the location and an
+`owner_type` set to `"location"`. A mechanic returns them in its `changes`; the helper writes nothing
+and reads the history, as `ratedWrites` does. A holder that is no character, or a location that is no
+location, of the game at `t` is refused; `keep` ids the holder does not hold are ignored.
+
 ---
 
 ## 6. The boundary that keeps both systems honest

@@ -14,6 +14,7 @@ import {
 } from "./registry.js";
 import { irreversibleFactFor, listIrreversibleFacts } from "./irreversible.js";
 import { adjudicationOpen } from "./adjudication.js";
+import { assertReference } from "./references.js";
 
 /**
  * The choke point (design §5.4 option (C), Phase 3 step 2): the ONE place a
@@ -1136,6 +1137,8 @@ export function setProjectedValue(params: { entityId: string; key: string; value
     }
   }
 
+  assertReference({ table: resolved.table, column: resolved.key, value: params.value, gameId: resolved.gameId, entityId: resolved.entityId });
+
   const row = db.prepare(`SELECT ${resolved.key} AS value FROM ${resolved.table} WHERE id = ?`).get(resolved.entityId) as
     | { value: string | number | null }
     | undefined;
@@ -1269,6 +1272,10 @@ export function createProjectedEntity(params: {
         `timeline: '${key}' is not a live column of '${projected.table}' -- a created ${projected.kind} has no fact key by that name`
       );
     }
+  }
+
+  for (const key of keys) {
+    assertReference({ table: projected.table, column: key, value: params.columns[key], gameId: params.gameId });
   }
 
   const id = uuidv4();

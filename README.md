@@ -45,6 +45,14 @@ may be scoped to the events whose audience includes one entity; and `ratedWrites
 unit, decimals, resources })` is a helper inside a mechanic's `adjudicate` that moves numbers at the
 caller's rates, clamped to their declared bounds. See DESIGN.md §5.6 and §8.
 
+Positions within a location (2026-12-20, DESIGN.md §5.7): `createSpot({ gameId, locationId,
+anchorItemId?, capacity?, way? })` (or a `create` leg with `entityKind: "spot"`); a character stands on
+one through `characters.spot_id` with the ordinary `set`; `spotsAt({ gameId, t, locationId?,
+anchorItemId? })` and `occupantsAlongWay({ gameId, t, spotId })` return rows (spots with their
+occupants; the spots one passes over to reach one, ordered by step, the target last) and never say
+blocked or full; and `returnHeldItems({ gameId, t, holderId, locationId, keep })` returns the `set`
+changes that put a holder's things down at a location.
+
 **There is one versioning substrate, and it is the timeline.** A resource's value is a constrained
 numeric fact: declared constraints (`bounded`, `monotonic`, conserved sets, `irreversible`) are
 checked at a single choke point, and "what did this value used to be" is answered by the fact

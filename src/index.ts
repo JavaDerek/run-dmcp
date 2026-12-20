@@ -101,6 +101,10 @@ export type { FactProvenance, FactInterval } from "./timeline/provenance.js";
 // engine supplies only the arithmetic, clamped to the DECLARED bounds.
 export { ratedWrites } from "./timeline/rates.js";
 export type { RatedResource } from "./timeline/rates.js";
+// Spots (2026-12-20): positions within a location, who is on them, the ordered
+// spots a way passes over, and a holder's things put down. Rows, never verdicts.
+export { createSpot, spotsAt, occupantsAlongWay, returnHeldItems } from "./timeline/spots.js";
+export type { Spot, SpotRow, WayRow } from "./timeline/spots.js";
 
 // The narration constraint (design §5.2b/§5.2c, GitHub issues #11 and #12)
 // -- the outbound half of authority, and the half with two consumers.

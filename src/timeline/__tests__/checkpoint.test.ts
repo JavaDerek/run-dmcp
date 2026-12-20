@@ -21,6 +21,7 @@ import { closeDatabase, getDatabase } from "../../db/connection.js";
 import { timelineDivergences, type Divergence } from "../checkpoint.js";
 import { PROJECTED_TABLES } from "../projection.js";
 import { ENTITY_KINDS } from "../kinds.js";
+import { createSpot } from "../spots.js";
 import { currentStoryTime } from "../clock.js";
 import { createGame, updateGame, updateGameLocation } from "../../tools/game.js";
 import { createCharacter, updateCharacter, moveCharacter, deleteCharacter } from "../../tools/character.js";
@@ -133,6 +134,11 @@ function buildRichHistory(): { gameId: string } {
     description: "the deed is forged",
   });
 
+  // A spot with a way, and a character standing on it (2026-12-20): the ninth kind.
+  const plot = createSpot({ gameId: game.id, locationId: silo.id, capacity: 2 });
+  const furrow = createSpot({ gameId: game.id, locationId: silo.id, anchorItemId: sack.id, way: [plot.id] });
+  getDatabase().prepare(`UPDATE characters SET spot_id = ? WHERE id = ?`).run(furrow.id, keeper.id);
+
   // Updates -- at least one per projected table, exercising the five-case
   // column table issue #2 already covers in isolation; here the point is
   // only that real history includes them, mixed with everything else.
@@ -188,7 +194,7 @@ describe("checkpoint: replay(now) reproduces the live projected tables", () => {
     expect(divergences, describeDivergences(divergences)).toEqual([]);
   });
 
-  it("is not vacuous: real rows, real facts, and every one of the eight kinds were actually compared", () => {
+  it("is not vacuous: real rows, real facts, and every one of the nine kinds were actually compared", () => {
     const { gameId } = buildRichHistory();
 
     // Establish the gate is green first -- the floors below are only

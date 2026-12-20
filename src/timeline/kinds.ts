@@ -3,7 +3,7 @@
  *
  * These are exactly the projected tables of design §8's "Core, and this is
  * the correction" row: entity/property concepts (games, characters,
- * locations, items, resources, relationships, factions, secrets), not
+ * locations, items, resources, relationships, factions, secrets, and from 2026-12-20 spots), not
  * narrative furniture. Issue #2's projection registry imports `EntityKind`,
  * so a typo in a caller is a compile error before it can ever become a
  * constraint violation -- the `entity_kinds` table and the FK on
@@ -19,6 +19,7 @@ export const ENTITY_KINDS = [
   "relationship",
   "faction",
   "secret",
+  "spot",
 ] as const;
 
 export type EntityKind = (typeof ENTITY_KINDS)[number];

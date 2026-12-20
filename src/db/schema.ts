@@ -257,6 +257,31 @@ export function initializeSchema(options?: { migrations?: readonly SchemaMigrati
     // Column already exists
   }
 
+  // Spots (2026-12-20): a position within a location, optionally anchored to
+  // an item, with an optional capacity the caller compares (the engine never
+  // enforces it). `way` is a JSON list of spot ids, in order: the spots one
+  // passes over to reach this one. It is a column of a projected table, so
+  // rule 7's one substrate versions it; one spot may appear in many spots'
+  // ways. A NULL column mints no fact.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS spots (
+      id TEXT PRIMARY KEY,
+      game_id TEXT NOT NULL,
+      location_id TEXT NOT NULL,
+      anchor_item_id TEXT,
+      capacity INTEGER,
+      way TEXT,
+      FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+    )
+  `);
+
+  // Which spot a character is on (nullable; NULL mints no fact for existing rows)
+  try {
+    db.exec(`ALTER TABLE characters ADD COLUMN spot_id TEXT`);
+  } catch {
+    // Column already exists
+  }
+
   // Quests table
   db.exec(`
     CREATE TABLE IF NOT EXISTS quests (
