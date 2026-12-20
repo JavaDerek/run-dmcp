@@ -415,6 +415,48 @@ world advances one turn at a time and reads state at the turn boundary. It appea
 consumer's units have duration. Two unlike consumers, arriving on schedule, doing exactly the job
 §2 says they are there for.
 
+### 5.6 Two read-and-arithmetic additions for a caller whose units have duration (2026-12-20)
+
+Both came from the first real caller that is clock-driven and whose lasting things have durations
+(rule 1: generic, with at least one real caller). Neither adds a table, a decision or a policy.
+
+**Decided, 2026-12-20: `factIntervalsOpenedBy({ gameId, eventId })` answers which fact intervals an
+event opened.** A caller writes a number at a resolution (the t at which something lasting ends); a
+later resolution may overwrite it early, which closes the first fact's interval at that later t. The
+engine already held that truth, because facts are interval-versioned and stamped with the event that
+opened them, but there was no way to ask, so the caller kept its own copy and rewrote it. The query
+returns `{ factId, entityId, key, value, validFromT, validToT | null }` rows, `validFromT` ascending
+and ties in the order the intervals opened, as the intervals stand now: an overwrite shows up as the
+first row's `validToT`. A resolution's own event is not the event the projection stamps on its facts
+(each write has its own), so a resolution now records the ids of every fact it opened in its event's
+`causes` (`opened_fact_ids`) — a pointer to the facts, not a second history (rule 7) — and the query
+also accepts a projection event's id directly. Unknown id, another game's event, an event that opened
+nothing, a rolled-back resolution (its event never existed) and a resolution recorded before the list
+was kept all answer `[]`; nothing is guessed. **Same-t writes follow the interval rules and nothing
+more:** on an axis that does not advance per write, an overwrite at exactly the t the first interval
+opened closes it at that t, leaving a zero-width interval (`validToT === validFromT`) that `replay`
+never shows and `changesWithin` reports as an opening and a closing; it is still an interval the
+event opened, so it is returned. A stop then a new start at one instant inside one resolution returns
+both, the stop's zero-width interval first. The `value` is the stored text (a number written to a
+REAL column reads back as `"70.0"`), exactly as `replay` hands it back.
+
+**Decided, 2026-12-20: `ratedWrites` computes numbers that move at a caller's rate over elapsed
+time, for use inside a mechanic's `adjudicate`.** Given the current values, the caller's rates per
+unit, the elapsed amount, the unit and a precision in decimals, it returns `IntendedWrite[]`
+(`mode: "set"` on key `value`), each value clamped to the resource's **declared** `bounded`
+constraint and rounded, no write where the value is unchanged. The arithmetic is fixed and literal —
+`to = round(max(min, min(max, value + rate * elapsed / unit)))`, `round(n) = Math.round(n * 10 **
+decimals) / 10 ** decimals`, clamp then round — because a caller's kept records must reproduce byte
+for byte, and an algebraically equal rearrangement can differ in the last bit. The rates are the
+caller's policy and never enter the engine's records; the engine supplies arithmetic and the clamp,
+and the writes still pass through the choke point where every constraint is evaluated (rule 7). A
+resource with no declared `bounded` constraint is **refused**, naming it, rather than moved
+unclamped: with nothing declared there is nothing to clamp to, and skipping the clamp silently would
+let a missing declaration pass for a bounded number (bounds written on a row without the constraint
+are not a declaration). Also refused: an unknown resource or another game's, one resource named
+twice, a non-positive or non-finite `unit`, a negative or non-finite `elapsed` (time does not run
+backward), `decimals` outside the integers 0 to 15, a non-finite value or rate.
+
 ---
 
 ## 6. The boundary that keeps both systems honest
@@ -574,6 +616,25 @@ from it. So the engine's part is a scope, not a model: `replay({ gameId, t, enti
 `narrationConstraintAt`'s existing semantics (omitted is unscoped, `[]` is nothing). No principal
 concept, no visibility column, and export stays omniscient. What would reopen it is the medium signal
 above arriving for real: two callers sharing a subtraction, with its size.
+
+**Decided, 2026-12-20 (#18, applied to events): an event may carry the audience its caller chose; the
+engine still holds no principal relation.** A clock-driven caller with durations asked where "who
+heard what" should live, with two answers on the table: a principal model in the engine, or the
+event itself naming whom it was for. It is the second. A resolution may name an `audience` — a list
+of entity ids the caller chose, exactly as it chose its `actor` — and the engine records the list
+with the event (`events.audience`) and decides nothing about perception: not who belongs in it, not
+what being in it means. Each id must be an entity of the same game, or the proposal is refused before
+the mechanic runs (`invalid-audience`); a duplicate is recorded once; `[]` is a choice (nobody) and
+differs from naming none. `changesWithin` takes an optional `audienceIncludes: <entity id>`, a scope
+the caller picks in the spirit of "scoped, not filtered": exactly the unscoped answer restricted to
+the events whose audience includes that entity, same rows, same order, same shape. A scoped read is
+**events only** — a fact interval has no audience, and which fact transitions an entity perceives is
+the principal relation this decision declined to build; a caller that wants the facts of the entities
+it selected already has `replay`'s `entityIds`. An unscoped call is unchanged, and an event row
+carries `audience` only when the caller named one. Storage is a nullable column on `events`, not a
+table: an event is written once and never changes, so there is no history of an audience for the
+substrate (rule 7) to version. A database created before the column opens, reads its old events as
+having none, and is not backfilled. Export carries the audience and import restores it.
 
 ---
 

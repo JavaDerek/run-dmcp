@@ -101,6 +101,11 @@ export interface TimelineExportEvent {
   kind: string;
   description: string | null;
   causes: string | null;
+  /** The caller-named audience of this event (2026-12-20), when it had one.
+   *  Optional, not just nullable: an artifact written before audiences existed
+   *  has no such field, and an event with no audience omits it -- both read
+   *  the same on import. */
+  audience?: string[];
 }
 
 export interface TimelineExportClock {
@@ -154,6 +159,7 @@ interface EventRow {
   kind: string;
   description: string | null;
   causes: string | null;
+  audience: string | null;
 }
 
 interface ClockRow {
@@ -218,7 +224,7 @@ function readTimeline(gameId: string): TimelineExport {
 
   const eventRows = db
     .prepare(
-      `SELECT id, game_id, at_t, kind, description, causes
+      `SELECT id, game_id, at_t, kind, description, causes, audience
        FROM events
        WHERE game_id = ?
        ORDER BY at_t, id`
@@ -256,6 +262,7 @@ function readTimeline(gameId: string): TimelineExport {
       kind: row.kind,
       description: row.description,
       causes: row.causes,
+      ...(row.audience !== null ? { audience: JSON.parse(row.audience) as string[] } : {}),
     })),
   };
 }
@@ -444,10 +451,18 @@ export function importTimeline(artifact: TimelineExport): TimelineImportResult {
     // foreign key into `events` now, on top of `facts.entity_id`'s existing
     // one into `entities` -- see this function's doc comment.
     const insertEvent = db.prepare(
-      `INSERT INTO events (id, game_id, at_t, kind, description, causes) VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO events (id, game_id, at_t, kind, description, causes, audience) VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
     for (const event of artifact.events) {
-      insertEvent.run(event.id, event.gameId, event.atT, event.kind, event.description, event.causes);
+      insertEvent.run(
+        event.id,
+        event.gameId,
+        event.atT,
+        event.kind,
+        event.description,
+        event.causes,
+        event.audience === undefined || event.audience === null ? null : JSON.stringify(event.audience)
+      );
     }
 
     const insertFact = db.prepare(

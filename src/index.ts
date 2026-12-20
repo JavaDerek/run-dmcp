@@ -94,8 +94,13 @@ export {
 } from "./timeline/irreversible.js";
 export type { IrreversibleFact } from "./timeline/irreversible.js";
 export type { SetTransition, CreatedEntity, DestroyedEntity } from "./timeline/constrained.js";
-export { openingEventId } from "./timeline/provenance.js";
-export type { FactProvenance } from "./timeline/provenance.js";
+export { openingEventId, factIntervalsOpenedBy } from "./timeline/provenance.js";
+export type { FactProvenance, FactInterval } from "./timeline/provenance.js";
+// Numbers that move at a rate over elapsed time (2026-12-20): a helper for a
+// resolve mechanic's `adjudicate`. The caller's rates stay the caller's; the
+// engine supplies only the arithmetic, clamped to the DECLARED bounds.
+export { ratedWrites } from "./timeline/rates.js";
+export type { RatedResource } from "./timeline/rates.js";
 
 // The narration constraint (design §5.2b/§5.2c, GitHub issues #11 and #12)
 // -- the outbound half of authority, and the half with two consumers.

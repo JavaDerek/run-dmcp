@@ -37,6 +37,14 @@ The timeline that gives this project its reason to exist — interval-versioned 
 irreversibility, timeline export, `changes_within` — is built, and every write of world state appends
 to it in the same transaction, through generated triggers rather than edited write sites.
 
+Three library additions (2026-12-20) serve callers whose units have duration, none of them a decision
+the engine makes: `factIntervalsOpenedBy({ gameId, eventId })` says which fact intervals an event
+opened, as they stand now; a resolution may name an `audience` (entity ids the caller chose, recorded
+with the event and interpreted by nobody) and `changesWithin({ gameId, t0, t1, audienceIncludes })`
+may be scoped to the events whose audience includes one entity; and `ratedWrites({ gameId, elapsed,
+unit, decimals, resources })` is a helper inside a mechanic's `adjudicate` that moves numbers at the
+caller's rates, clamped to their declared bounds. See DESIGN.md §5.6 and §8.
+
 **There is one versioning substrate, and it is the timeline.** A resource's value is a constrained
 numeric fact: declared constraints (`bounded`, `monotonic`, conserved sets, `irreversible`) are
 checked at a single choke point, and "what did this value used to be" is answered by the fact

@@ -194,18 +194,19 @@ flowchart TB
     irrev["irreversible.ts<br/>declare / list irreversible fact keys"]
     resolve["resolve.ts<br/>resolve protocol: propose → adjudicate → outcome<br/>dispatches injected Mechanics; applies IntendedChange"]
     declared["declared.ts<br/>rules as data → Mechanic[] · conditions"]
+    rates["rates.ts<br/>numbers that move at a rate over elapsed time:<br/>a helper for adjudicate, clamped to declared bounds"]
     improvised["improvised.ts<br/>improvisedRulingMechanic: bounded rulings<br/>on values declared improvisable"]
     clock["clock.ts · turns.ts<br/>story time axis · who acts when"]
   end
 
   subgraph read["src/timeline — the read path"]
     replay["replay.ts<br/>full snapshot at t"]
-    changes["changes.ts<br/>changes_within(t0, t1): transitions, never a verdict"]
+    changes["changes.ts<br/>changes_within(t0, t1): transitions, never a verdict<br/>(events only, when scoped to a caller-named audience)"]
     narration["narration.ts<br/>narrationConstraintAt · contradictions<br/>(structural, never textual)"]
     render["render.ts<br/>createStateRenderer: positive nouns from an injected vocabulary"]
     export["export.ts<br/>freeze / thaw a game's timeline to a file"]
     checkpoint["checkpoint.ts<br/>live rows vs replay(now): divergence rows"]
-    prov["provenance.ts<br/>one hop of causality: fact ↔ opening event"]
+    prov["provenance.ts<br/>one hop of causality: fact ↔ opening event<br/>· which intervals an event opened"]
   end
 
   subgraph reader["src/reader — no database, no vendor"]
@@ -238,17 +239,18 @@ flowchart TB
 |---|---|---|
 | **Connection and data path** | `src/db/connection.ts` | The single lazily opened handle; `DMCP_DB_PATH` → XDG → cwd resolution; `withTransaction`. Everything below depends on it. |
 | **Domain schema and migrations** | `src/db/schema.ts` | `CREATE TABLE IF NOT EXISTS` plus idempotent `try { ALTER } catch {}` for every domain table; validates and runs the consumer's `SchemaMigration[]` each inside its own transaction; then calls `initializeTimelineSchema()` **last** so consumer-added columns are seen by that startup's trigger generation. Also installs the SQL backstop for `resolve_only`. |
-| **Timeline schema and guards** | `src/timeline/schema.ts` | `entities`, `facts`, `events`, `timeline_clock`, `turn_orders`; immutability triggers that permit exactly the sanctioned updates (closing an interval once, flipping `irreversible` 0→1 once, stamping `opened_by_event_id` once); the `BEFORE INSERT` trigger that refuses a fact contradicting an irreversible one (hard rule 5). |
+| **Timeline schema and guards** | `src/timeline/schema.ts` | `entities`, `facts`, `events` (with the caller-named `audience`, a JSON list or NULL, added by idempotent `ALTER`), `timeline_clock`, `turn_orders`; immutability triggers that permit exactly the sanctioned updates (closing an interval once, flipping `irreversible` 0→1 once, stamping `opened_by_event_id` once); the `BEFORE INSERT` trigger that refuses a fact contradicting an irreversible one (hard rule 5). |
 | **Projection engine** | `src/timeline/projection.ts` | "The timeline writes itself." For each of eight projected tables (games, characters, locations, items, resources, relationships, factions, secrets) it regenerates AFTER INSERT/UPDATE/DELETE triggers from the live column list, then backfills anything the triggers never saw. No write site appends events by hand. |
 | **Adjudication window** | `src/timeline/adjudication.ts` | A one-row marker that both the JS constraint check and the SQL trigger read to decide whether a `resolve_only` write arrived through the resolve protocol. Cleared at startup. |
 | **Constraint registry** | `src/timeline/registry.ts` | Storage and lookup for declared constraints and conserved-set membership. |
 | **Constrained value writer** | `src/timeline/constrained.ts` | Hard rule 7's single choke point. Checks `bounded`, `monotonic`, `conserved`, `resolve_only` and `improvisable` (the last only for a write tagged as an improvised ruling) in JS; `irreversible` is enforced by the trigger and only *translated* here on the failure path. Transfers between conserved members are atomic and never clamp. History is read back from fact intervals, never from a side table. |
-| **Resolve protocol** | `src/timeline/resolve.ts` | §5.2a. A proposal names a mechanic and parameters; the resolver refuses out-of-turn actors and contradicted expectations, hands the mechanic an `AdjudicationInput` with **no database handle**, and applies the returned `IntendedChange[]` (write, transfer, set, create, destroy) through the choke point inside one adjudication window. The outcome is rows, never a verdict. |
+| **Resolve protocol** | `src/timeline/resolve.ts` | §5.2a. A proposal names a mechanic and parameters; the resolver refuses out-of-turn actors, contradicted expectations and an `audience` naming anything that is not an entity of the game, hands the mechanic an `AdjudicationInput` with **no database handle**, and applies the returned `IntendedChange[]` (write, transfer, set, create, destroy) through the choke point inside one adjudication window. A proposal may name an **audience** — entity ids the caller chose, recorded on the resolution's event in `events.audience` and interpreted by nobody — and the event's `causes` lists the ids of the fact intervals the resolution opened. The outcome is rows, never a verdict. |
 | **Declared rules** | `src/timeline/declared.ts` | Mechanics and conditions as JSON (`DMCP_RULES_FILE`), validated and compiled into the same `Mechanic` interface, so a stock binary can adjudicate without TypeScript on the caller's side. |
+| **Rates** | `src/timeline/rates.ts` | A helper a mechanic calls inside `adjudicate`: the caller's current values, its own rates, the elapsed amount, unit and precision in; `IntendedWrite[]` out, each value clamped to the resource's **declared** `bounded` constraint, then rounded, with unchanged values omitted. The rates are the caller's policy and never reach the engine's records; a resource with no declared bounds is refused. It reads, and writes nothing. |
 | **Improvised ruling** | `src/timeline/improvised.ts` | An engine-provided `Mechanic` for an act no listed mechanic fits: the caller names values, a tier and signed amounts, a rationale and the cited act; every leg reaches the choke point tagged `improvised`, so only values declared `improvisable` move, within each tier's cap, and the ruling is recorded on its own `resolution.recorded` event. A mechanic kind, not an outcome kind. |
 | **Story clock and turn order** | `src/timeline/clock.ts`, `turns.ts` | Declares a game's `t` axis once (hard rule 6) and advances it; declares and queries who is due at `t`. |
-| **Replay, changes, export, checkpoint** | `replay.ts`, `changes.ts`, `export.ts`, `checkpoint.ts` | Point snapshot at `t`; half-open interval scan of transitions (§5.5); freeze/thaw of a whole game's timeline (§6); live-vs-replayed divergence report. Each returns records. None returns a judgement. |
-| **Narration constraint and renderer** | `narration.ts`, `render.ts`, `provenance.ts` | The outbound half of authority (§5.2b, §7): what holds at `t`, each fact with the event that opened it; a structural contradiction check against an opaque claim; a renderer that can only emit nouns and adjectives from a caller-injected vocabulary, so absence is unconstructable (hard rule 3). |
+| **Replay, changes, export, checkpoint** | `replay.ts`, `changes.ts`, `export.ts`, `checkpoint.ts` | Point snapshot at `t`; half-open interval scan of transitions (§5.5), which a caller may scope to the events whose audience includes one entity it chose (events only: no fact rows); freeze/thaw of a whole game's timeline (§6); live-vs-replayed divergence report. Each returns records. None returns a judgement. |
+| **Narration constraint and renderer** | `narration.ts`, `render.ts`, `provenance.ts` | The outbound half of authority (§5.2b, §7): what holds at `t`, each fact with the event that opened it, and, for any event, the fact intervals it opened (read from the log, so a caller keeps no second copy); a structural contradiction check against an opaque claim; a renderer that can only emit nouns and adjectives from a caller-injected vocabulary, so absence is unconstructable (hard rule 3). |
 | **Turn reader and preflight** | `src/reader/turnReader.ts`, `preflight.ts` | One model call per unit of progress, with the model on the caller's side of an injected transport. The engine owns citation verification (byte-exact), the fallback ladder, coercion to closed answer keys and duplicate-source rejection. Preflight reuses the same citation rule on a declared world before play. |
 
 Types shared by all of the above live in `src/types/index.ts`, including the `ConstraintKind`

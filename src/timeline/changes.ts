@@ -14,6 +14,15 @@ export interface EventChange {
   eventKind: string;
   description: string | null;
   causes: string | null;
+  /**
+   * The entity ids the caller named as this event's audience, in the order it
+   * listed them. Present only when the caller named an audience (`[]` is a
+   * choice: nobody); absent otherwise, so a row for an event with none is
+   * exactly the shape it was before audiences existed. A record of the
+   * caller's choice and nothing more -- what an entity in it perceived is not
+   * the engine's to say (DECISION(#18)).
+   */
+  audience?: string[];
 }
 
 /**
@@ -71,6 +80,7 @@ interface EventRow {
   kind: string;
   description: string | null;
   causes: string | null;
+  audience: string | null;
 }
 
 interface FactRow {
@@ -165,8 +175,21 @@ function compareChanges(a: Change, b: Change): number {
  * later per-principal filter arrives as one predicate on the two queries
  * below (issue #18).
  */
-export function changesWithin(params: { gameId: string; t0: T; t1: T }): ChangeSet {
+export function changesWithin(params: { gameId: string; t0: T; t1: T; audienceIncludes?: string }): ChangeSet {
   const { gameId, t0, t1 } = params;
+  // Scope (2026-12-20, in the spirit of DECISION(#18) -- scoped, not
+  // filtered): only the events whose caller-named audience includes this
+  // entity. A selection the CALLER chose, exactly as `replay`'s `entityIds`
+  // is; the engine does not know why an entity is in an audience and never
+  // derives one. Omitted is the unscoped read, unchanged. A scoped read
+  // returns EVENT rows only: a fact interval carries no audience (an audience
+  // belongs to an event, and which fact transitions an entity perceives is
+  // the very principal relation #18 left with the caller, which can ask for
+  // the facts of the entities it selected with replay's `entityIds`).
+  const audienceIncludes = params.audienceIncludes;
+  if (audienceIncludes !== undefined && (typeof audienceIncludes !== "string" || audienceIncludes.length === 0)) {
+    throw new Error(`timeline: changesWithin audienceIncludes must be a non-empty entity id string, got ${JSON.stringify(audienceIncludes)}`);
+  }
   // A Date, a string, NaN or +-Infinity gets refused here, loudly, on
   // either bound, before it can silently compare unequal to every row and
   // produce a confidently wrong empty result.
@@ -187,13 +210,15 @@ export function changesWithin(params: { gameId: string; t0: T; t1: T }): ChangeS
   // Query 1 of 2: events at_t in [t0, t1), scoped directly by game_id.
   const eventRows = db
     .prepare(
-      `SELECT id, at_t, kind, description, causes
+      `SELECT id, at_t, kind, description, causes, audience
        FROM events
        WHERE game_id = ?
          AND at_t >= ?
-         AND at_t < ?`
+         AND at_t < ?
+         AND (? IS NULL OR EXISTS (
+               SELECT 1 FROM json_each(CASE WHEN json_valid(audience) THEN audience END) WHERE value = ?))`
     )
-    .all(gameId, t0, t1) as EventRow[];
+    .all(gameId, t0, t1, audienceIncludes ?? null, audienceIncludes ?? null) as EventRow[];
 
   for (const row of eventRows) {
     changes.push({
@@ -203,7 +228,14 @@ export function changesWithin(params: { gameId: string; t0: T; t1: T }): ChangeS
       eventKind: row.kind,
       description: row.description,
       causes: row.causes,
+      ...(row.audience !== null ? { audience: JSON.parse(row.audience) as string[] } : {}),
     });
+  }
+
+  // A scoped read stops here: events only (see the scope's comment above).
+  if (audienceIncludes !== undefined) {
+    changes.sort(compareChanges);
+    return { gameId, t0, t1, changes };
   }
 
   // Query 2 of 2: every fact whose valid_from_t OR valid_to_t landed in the

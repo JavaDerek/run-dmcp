@@ -92,12 +92,19 @@ export function registerTimelineTools(server: McpServer) {
         t1: tSchema.describe(
           "End of the window, exclusive. Must be >= t0. There is no open-ended form and no start-plus-length form -- a window is two points on the axis, never a point and a duration."
         ),
+        audienceIncludes: z
+          .string()
+          .max(100)
+          .optional()
+          .describe(
+            "Scope the read to the events whose caller-named audience includes this entity id -- a selection you chose. Events only: no fact rows. Omitted: every event and fact transition, as ever."
+          ),
       },
       annotations: ANNOTATIONS.READ_ONLY,
     },
-    async ({ gameId, t0, t1 }) => {
+    async ({ gameId, t0, t1, audienceIncludes }) => {
       try {
-        const changeSet = changesWithin({ gameId, t0, t1 });
+        const changeSet = changesWithin({ gameId, t0, t1, audienceIncludes });
         return { content: [{ type: "text", text: JSON.stringify(changeSet, null, 2) }] };
       } catch (error) {
         log.error("changes_within failed", { gameId, t0, t1, error: (error as Error).message });

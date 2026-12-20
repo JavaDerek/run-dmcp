@@ -153,6 +153,17 @@ export interface Proposal {
    *  proposal is the world's own (time passing, a scheduled consequence) and
    *  is not a turn. Recorded in the resolution's causes either way. */
   actor?: string;
+  /**
+   * The entities the CALLER names as this resolution's audience, chosen the way
+   * it chose `actor`: recorded with the resolution's event and decided by
+   * nobody here (2026-12-20; DECISION(#18) -- the engine holds no principal
+   * relation, so who perceives what is the caller's selection). Every id must
+   * be an entity of this game, or the proposal is refused before the mechanic
+   * runs (`invalid-audience`). An id may not name an entity this very
+   * resolution creates (it has no id yet); a duplicate is recorded once. `[]`
+   * is a choice -- nobody -- and differs from omitting it.
+   */
+  audience?: readonly string[];
 }
 
 /**
@@ -367,7 +378,10 @@ export type ResolveRefusalReason =
   | "duplicate-ref"
   /** A `create` leg's `constraints` names a `key` that is not a live column
    *  of the entity it creates (issue #42). Refused before any write. */
-  | "invalid-constraint-key";
+  | "invalid-constraint-key"
+  /** The proposal's `audience` is not a list of ids of entities of this game
+   *  (2026-12-20). Refused before the mechanic runs. */
+  | "invalid-audience";
 
 /**
  * Refused before dispatch, before any write, or (never, by construction --
@@ -470,6 +484,12 @@ interface ResolutionCauses {
   resolution_id: string;
   mechanic: string;
   change_count: number;
+  /** The ids of every fact this resolution opened (writes, sets, creates), in
+   *  the order they opened. A pointer to the facts, never a copy of them: the
+   *  intervals stay the one record of the values and when they held (hard
+   *  rule 7), and `factIntervalsOpenedBy` (provenance.ts) reads them back
+   *  through this. */
+  opened_fact_ids: string[];
   /** Who proposed, when the proposal said (issue #40). */
   actor?: string;
   /** The mechanic's own `result`, verbatim, when it returned one -- so the
@@ -514,7 +534,7 @@ function refsUsedBy(change: IntendedChange): string[] {
  * no `bounded` constraint: supplying bounds there would start CLAMPING writes
  * that land outside min/max today.
  */
-function boundedResourceDefault(entityId: string, key: string): { minValue: number | null; maxValue: number | null } | undefined {
+export function boundedResourceDefault(entityId: string, key: string): { minValue: number | null; maxValue: number | null } | undefined {
   if (key !== "value" || !constraintsFor(entityId, key).some((c) => c.kind === "bounded")) return undefined;
   const row = getDatabase().prepare(`SELECT min_value, max_value FROM resources WHERE id = ?`).get(entityId) as
     | { min_value: number | null; max_value: number | null }
@@ -565,6 +585,39 @@ function assertRefsResolvable(mechanicName: string, changes: readonly IntendedCh
  * of any one row of it. A bad key refuses with no transaction opened and no
  * write attempted, naming the key.
  */
+/**
+ * Validates and normalizes a proposal's `audience`: a list of entity ids of
+ * THIS game (a destroyed entity is still an entity the timeline holds, so it
+ * may be named). Returns the list with duplicates dropped at their later
+ * places, or undefined when none was named. Refused with `invalid-audience`,
+ * naming what was wrong, before the mechanic is dispatched.
+ */
+function validatedAudience(gameId: string, mechanicName: string, audience: unknown): string[] | undefined {
+  if (audience === undefined) return undefined;
+  const refuse = (why: string): never => {
+    throw new ResolveProtocolError("invalid-audience", `resolve: the audience for mechanic '${mechanicName}' ${why}; refused before dispatch.`);
+  };
+  if (!Array.isArray(audience)) return refuse(`must be a list of entity ids, got ${JSON.stringify(audience)}`);
+  for (const id of audience) {
+    if (typeof id !== "string" || id.length === 0) return refuse(`must hold only non-empty entity id strings, got ${JSON.stringify(id)}`);
+  }
+  const ids = [...new Set(audience as string[])];
+  if (ids.length > 0) {
+    const known = new Set(
+      (
+        getDatabase()
+          .prepare(`SELECT id FROM entities WHERE game_id = ? AND id IN (SELECT value FROM json_each(?))`)
+          .all(gameId, JSON.stringify(ids)) as { id: string }[]
+      ).map((r) => r.id)
+    );
+    const unknown = ids.filter((id) => !known.has(id));
+    if (unknown.length > 0) {
+      return refuse(`names ${unknown.map((id) => `'${id}'`).join(", ")}, which ${unknown.length === 1 ? "is" : "are"} not ${unknown.length === 1 ? "an entity" : "entities"} of game '${gameId}'`);
+    }
+  }
+  return ids;
+}
+
 function assertCreateConstraintKeysValid(mechanicName: string, changes: readonly IntendedChange[]): void {
   const db = getDatabase();
   changes.forEach((change, index) => {
@@ -745,6 +798,10 @@ function resolveProposal(mechanicsByName: Map<string, Mechanic>, proposal: Propo
   }
   const t = preStory.t;
 
+  // 2a. Audience (2026-12-20): the caller's chosen list, validated before the
+  // mechanic ever sees the proposal. Nothing is derived from it.
+  const audience = validatedAudience(gameId, mechanicName, proposal.audience);
+
   // 2b. Turns (issue #40): an actor who is not due is refused before the
   // mechanic ever sees the proposal. No actor -> not a turn -> no check.
   if (proposal.actor !== undefined && hasTurnOrder(gameId)) {
@@ -830,6 +887,11 @@ function resolveProposal(mechanicsByName: Map<string, Mechanic>, proposal: Propo
       // database, so generating it early costs nothing and lets both sides
       // agree on one id.
       const eventId = uuidv4();
+      // Every event this transaction adds lands after this mark (events are
+      // never deleted and the database has one writer), so the facts opened by
+      // those events are exactly the facts this resolution opened -- whatever
+      // leg kind opened them -- without the resolver having to know which.
+      const eventMark = (getDatabase().prepare(`SELECT COALESCE(MAX(rowid), 0) AS m FROM events`).get() as { m: number }).m;
       for (const change of changes) {
         const applied = applyChange(change, gameId, refs);
         if ("transitions" in applied) transitions.push(...applied.transitions);
@@ -867,14 +929,30 @@ function resolveProposal(mechanicsByName: Map<string, Mechanic>, proposal: Propo
         resolution_id: resolutionId,
         mechanic: mechanicName,
         change_count: changes.length,
+        opened_fact_ids: (
+          getDatabase()
+            .prepare(
+              `SELECT f.id FROM facts f
+                WHERE f.opened_by_event_id IN (SELECT id FROM events WHERE rowid > ? AND game_id = ?)
+                ORDER BY f.rowid`
+            )
+            .all(eventMark, gameId) as { id: string }[]
+        ).map((r) => r.id),
         ...(proposal.actor !== undefined ? { actor: proposal.actor } : {}),
         ...(adjudication.result !== undefined ? { result: adjudication.result } : {}),
       };
       getDatabase()
         .prepare(
-          `INSERT INTO events (id, game_id, at_t, kind, description, causes) VALUES (?, ?, ?, 'resolution.recorded', ?, ?)`
+          `INSERT INTO events (id, game_id, at_t, kind, description, causes, audience) VALUES (?, ?, ?, 'resolution.recorded', ?, ?, ?)`
         )
-        .run(eventId, gameId, postStory.t, adjudication.description ?? null, JSON.stringify(causes));
+        .run(
+          eventId,
+          gameId,
+          postStory.t,
+          adjudication.description ?? null,
+          JSON.stringify(causes),
+          audience === undefined ? null : JSON.stringify(audience)
+        );
 
       return { transitions, sets, created, destroyed, eventId, postT: postStory.t };
     })

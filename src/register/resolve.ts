@@ -65,12 +65,21 @@ export function registerResolveTools(server: McpServer, resolver: Resolver) {
             "The entity proposing. If the game has declared a turn order, a proposal from anyone not due at the " +
               "current t is refused (out-of-turn) before the mechanic runs. Omit for the world's own mechanics."
           ),
+        audience: z
+          .array(z.string().max(100))
+          .max(10000)
+          .optional()
+          .describe(
+            "Entity ids of this game that YOU choose as the audience of this resolution's event -- recorded with it, " +
+              "never interpreted: the engine holds no rule for who perceives what. Refused if any id is not an entity " +
+              "of this game. Omit to record none; an empty list records 'nobody'."
+          ),
       },
       annotations: ANNOTATIONS.UPDATE,
     },
-    async ({ gameId, mechanic, parameters, expects, actor }) => {
+    async ({ gameId, mechanic, parameters, expects, actor, audience }) => {
       try {
-        const outcome = resolver.resolve({ gameId, mechanic, parameters, expects, actor });
+        const outcome = resolver.resolve({ gameId, mechanic, parameters, expects, actor, audience });
         return { content: [{ type: "text", text: JSON.stringify(outcome, null, 2) }] };
       } catch (error) {
         if (error instanceof ResolveProtocolError) {

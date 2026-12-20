@@ -80,3 +80,88 @@ export function openingEventId(gameId: string, entityId: string, validFromT: num
     .get(gameId, entityId, validFromT) as OpeningEventRow | undefined;
   return row?.id ?? null;
 }
+
+/**
+ * One interval of a fact, as the timeline holds it. `value` is the stored
+ * text, exactly as `replay` hands it back (facts are text; a caller that wrote
+ * a number parses it). `validToT` is null while the interval is still open.
+ */
+export interface FactInterval {
+  factId: string;
+  entityId: string;
+  key: string;
+  value: string;
+  validFromT: T;
+  validToT: T | null;
+}
+
+interface FactIntervalRow {
+  id: string;
+  entity_id: string;
+  key: string;
+  value: string;
+  valid_from_t: number;
+  valid_to_t: number | null;
+}
+
+/**
+ * Which fact intervals one event opened -- read-only, and a question about
+ * what the engine already holds (facts are interval-versioned and stamped
+ * with `opened_by_event_id`), so a caller need not keep its own record of
+ * "the interval I opened at that resolution" and keep it in step.
+ *
+ * `eventId` may be a resolution's `Outcome.eventId` (the intervals every leg of
+ * that resolution opened, recorded in the event's `causes.opened_fact_ids`
+ * when it was written), or a projection event's id (the intervals that one
+ * row change opened, by `facts.opened_by_event_id`). An unknown id, an event
+ * of another game, an event that opened nothing, a resolution that was rolled
+ * back (its event never existed), and a resolution recorded before the list
+ * was kept, all answer `[]`: absence is absence, never a guess (hard rule 3,
+ * and the same stance as `openingEventId`'s null).
+ *
+ * The intervals are returned as they stand NOW, so one a later write closed
+ * carries its `validToT`: an overwrite closes the first interval at the later
+ * write's t, and that is how a caller learns an early end without a record of
+ * its own.
+ *
+ * SAME-t WRITES follow the interval rules and nothing more. On an axis that
+ * does not advance per write (`elapsed`, `counter`), an overwrite at exactly
+ * the t the first interval opened closes it at that same t: a zero-width
+ * interval (`validToT === validFromT`; the table allows it, `replay` at any t
+ * never sees it, `changesWithin` reports its opening and closing as two rows).
+ * It is still an interval the event opened, so it is returned. A stop then a
+ * new start at one instant inside ONE resolution therefore returns both: the
+ * stop's zero-width interval first, then the open one.
+ *
+ * Both arms are index-driven (facts by `idx_facts_opened_by_event`, the listed ids by
+ * primary key), so the cost follows the answer, not the size of `facts`.
+ *
+ * Order: `validFromT` ascending, ties in the order the intervals opened
+ * (their insertion order). No judgement is attached to any row (hard rule 2).
+ */
+export function factIntervalsOpenedBy(params: { gameId: string; eventId: string }): FactInterval[] {
+  const { gameId, eventId } = params;
+  const rows = getDatabase()
+    .prepare(
+      `SELECT f.id, f.entity_id, f.key, f.value, f.valid_from_t, f.valid_to_t
+         FROM facts f
+         JOIN entities en ON en.id = f.entity_id
+        WHERE en.game_id = ?
+          AND f.id IN (
+            SELECT id FROM facts WHERE opened_by_event_id = ?
+            UNION
+            SELECT j.value FROM events ev, json_each(CASE WHEN json_valid(ev.causes) THEN json_extract(ev.causes, '$.opened_fact_ids') END) j
+             WHERE ev.id = ? AND ev.game_id = ?
+          )
+        ORDER BY f.valid_from_t, f.rowid`
+    )
+    .all(gameId, eventId, eventId, gameId) as FactIntervalRow[];
+  return rows.map((row) => ({
+    factId: row.id,
+    entityId: row.entity_id,
+    key: row.key,
+    value: row.value,
+    validFromT: row.valid_from_t,
+    validToT: row.valid_to_t,
+  }));
+}

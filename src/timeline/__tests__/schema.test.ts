@@ -179,7 +179,7 @@ describe("timeline schema", () => {
 
     it("events has exactly the declared columns", () => {
       expect(columnNames(db, "events")).toEqual(
-        ["id", "game_id", "at_t", "kind", "description", "causes"].sort()
+        ["id", "game_id", "at_t", "kind", "description", "causes", "audience"].sort()
       );
     });
 

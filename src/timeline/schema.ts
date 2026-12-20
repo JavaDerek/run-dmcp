@@ -107,6 +107,23 @@ export function initializeTimelineSchema(): void {
     // Column already exists.
   }
 
+  // events.audience -- 2026-12-20: the entities a CALLER named as the audience
+  // of one event, a JSON array of entity ids as the caller listed them, or NULL
+  // when the caller named none. Recorded with the event and decided by nobody
+  // here: the engine holds no principal relation (DECISION(#18)), so this is a
+  // fact about what the caller chose, never about who could perceive what. It
+  // is a column on the event, not a table, because an event is written once and
+  // never changes (timeline_events_immutable below) -- there is no history of an
+  // audience to version, so rule 7's substrate has nothing to hold here. Same
+  // idempotent ALTER idiom as `opened_by_event_id` above: a database created
+  // before this column throws on the second run and the catch ignores it, old
+  // rows read NULL (no audience was ever named), nothing is backfilled.
+  try {
+    db.exec("ALTER TABLE events ADD COLUMN audience TEXT");
+  } catch {
+    // Column already exists.
+  }
+
   // timeline_clock -- one row per game, tracking the declared axis and its
   // current position. A game that never declares an axis still needs one
   // of these once its first entity/fact/event is written, with axis_kind
@@ -129,6 +146,10 @@ export function initializeTimelineSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_facts_entity_key_valid_to ON facts(entity_id, key, valid_to_t);
     CREATE INDEX IF NOT EXISTS idx_facts_valid_from ON facts(valid_from_t);
     CREATE INDEX IF NOT EXISTS idx_events_game_at ON events(game_id, at_t);
+    -- 2026-12-20: resolve records the facts it opened and factIntervalsOpenedBy
+    -- reads them back, both by opened_by_event_id; without this each is a scan of
+    -- all of facts. (After the ALTER above, so the column exists on an old db.)
+    CREATE INDEX IF NOT EXISTS idx_facts_opened_by_event ON facts(opened_by_event_id);
   `);
 
   // Append-only guard triggers.
