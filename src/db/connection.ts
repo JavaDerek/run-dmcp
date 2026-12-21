@@ -109,6 +109,18 @@ export function getDatabase(): Database.Database {
   return db;
 }
 
+/**
+ * Make an already-open handle the engine's database, closing the one it had.
+ * The one door `loadDatabase` (snapshot.ts) uses; the caller has opened and
+ * checked the handle, and this sets the pragmas every connection here carries.
+ */
+export function adoptDatabase(handle: Database.Database): void {
+  handle.pragma("foreign_keys = ON");
+  if (db) db.close();
+  db = handle;
+  log.info("Database replaced from a saved copy");
+}
+
 export function closeDatabase(): void {
   if (db) {
     db.close();

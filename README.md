@@ -53,6 +53,12 @@ occupants; the spots one passes over to reach one, ordered by step, the target l
 blocked or full; and `returnHeldItems({ gameId, t, holderId, locationId, keep })` returns the `set`
 changes that put a holder's things down at a location.
 
+Saving a world and putting it back (2026-12-21): `saveDatabase()` returns the bytes of everything the
+engine holds (every table, the timeline, the clock), and `loadDatabase(bytes)` makes the engine hold
+exactly that, replacing what it had and bringing the schema up to date, so a world restored and then run
+gives what the original would have. For a caller whose units follow one another across processes
+(a day after a day, with the database in memory). The bytes are a copy; the caller keeps them.
+
 **There is one versioning substrate, and it is the timeline.** A resource's value is a constrained
 numeric fact: declared constraints (`bounded`, `monotonic`, conserved sets, `irreversible`) are
 checked at a single choke point, and "what did this value used to be" is answered by the fact

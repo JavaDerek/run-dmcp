@@ -50,6 +50,11 @@ export type { DataPathInputs } from "./db/connection.js";
 // The schema, and the hook a consuming application uses to bring up its own
 // tables in the same startup pass, in the same database, under the same rules.
 export { initializeSchema } from "./db/schema.js";
+
+// Saving the whole database and putting it back (2026-12-21): the bytes of
+// everything the engine holds, and a fresh engine made to hold the same, for
+// a caller whose units follow one another across processes.
+export { saveDatabase, loadDatabase } from "./db/snapshot.js";
 export type { SchemaMigration } from "./db/schema.js";
 
 // The timeline (design §5.1) -- the reason this engine exists, and therefore
