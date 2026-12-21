@@ -839,9 +839,9 @@ describe("projection: opened_by_event_id -- the one hop of causality is stamped,
 });
 
 describe("projection: nothing existing changed behaviour", () => {
-  it("PROJECTED_TABLES has exactly the eight design §8 rows and the spots table (2026-12-20)", () => {
+  it("PROJECTED_TABLES has exactly the eight design §8 rows and the spots and extents tables (2026-12-20, 2026-12-21)", () => {
     expect(PROJECTED_TABLES.map((r) => r.table).sort()).toEqual(
-      ["games", "characters", "locations", "items", "resources", "relationships", "factions", "secrets", "spots"].sort()
+      ["games", "characters", "locations", "items", "resources", "relationships", "factions", "secrets", "spots", "extents"].sort()
     );
   });
 });

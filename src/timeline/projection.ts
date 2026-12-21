@@ -38,6 +38,7 @@ export const PROJECTED_TABLES: ProjectedTable[] = [
   { table: "factions", kind: "faction", gameIdColumn: "game_id", nameColumn: "name" },
   { table: "secrets", kind: "secret", gameIdColumn: "game_id", nameColumn: "name" },
   { table: "spots", kind: "spot", gameIdColumn: "game_id", nameColumn: null },
+  { table: "extents", kind: "extent", gameIdColumn: "game_id", nameColumn: null },
 ];
 
 /**

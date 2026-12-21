@@ -503,6 +503,34 @@ changes that put down what a holder carries.** For each item the character owns 
 and reads the history, as `ratedWrites` does. A holder that is no character, or a location that is no
 location, of the game at `t` is refused; `keep` ids the holder does not hold are ignored.
 
+### 5.8 Sizes of things, and what fits (2026-12-21)
+
+The caller that lays out rooms must know, before adding a piece to one, whether it fits among what is
+there. Rule 1 holds (a real caller asked for it) and rule 2 holds: nothing is refused for not fitting;
+`fitsOn` returns a row the caller reads.
+
+**Decided, 2026-12-21: a size is a projected kind of its own (`extents`), one per thing, not columns on
+each of locations, items and spots.** Any of those, and a character, may be sized, so one table named by
+`subject_id` serves them all and the generic engine learns no new column on an existing kind. An extent
+is `{ subject_id, width, depth, height?, on_id?, x?, y?, top_height? }`: a footprint on a plane, an
+optional height (a ceiling, for a room), what it stands on and where (its near corner, measured from the
+near corner of that plane), and the height of the surface its top offers, which has the thing's own
+footprint. Units are the caller's. Being the tenth kind, each column reads at a past `t`, a piece moves
+with an ordinary `set` of `x`, `y`, and a save and load carries it. Refused before any write: a subject
+or base that is no location, item, spot or character of the game, a width or depth that is not a finite
+number above 0, a height that is negative, a position that is not finite, and (in `createExtent`) a
+second size for one subject.
+
+**Decided, 2026-12-21: `fitsOn({ gameId, t, regionId, width, depth, height?, x?, y?, except? })` is box
+arithmetic and returns `{ fits, x, y, touching, tooBig }`.** The region is a sized room (its plane is its
+footprint, its height a ceiling) or a sized piece with a `top_height` (its plane is its top; no ceiling).
+Given `x`, `y`, the box is checked there; otherwise the first free near corner is found (lowest `y`, then
+lowest `x`, among the region's corner and the far edges of what stands there). `touching` names the
+subjects overlapped (edges that only meet do not touch); `tooBig` says the box exceeds the region however
+empty it is. A piece standing on the region with no `x`, `y` has no place and is not counted. No
+rotation, no stacking: a caller that wants those asks twice. `extentsOn({ gameId, t, onId })` lists what
+stands on something, as rows.
+
 ---
 
 ## 6. The boundary that keeps both systems honest

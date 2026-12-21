@@ -53,6 +53,14 @@ occupants; the spots one passes over to reach one, ordered by step, the target l
 blocked or full; and `returnHeldItems({ gameId, t, holderId, locationId, keep })` returns the `set`
 changes that put a holder's things down at a location.
 
+Sizes (2026-12-21, DESIGN.md §5.8): `createExtent({ gameId, subjectId, width, depth, height?, onId?, x?,
+y?, topHeight? })` (or a `create` leg with `entityKind: "extent"`) registers what a location, item, spot
+or character measures: a footprint, a height, where it stands on what it is on (`onId`, `x`, `y`), and
+the height of the surface its top offers. `extentsOn({ gameId, t, onId })` lists what stands on
+something at `t`; `fitsOn({ gameId, t, regionId, width, depth, height?, x?, y?, except? })` says whether
+a box of that size fits there among what is already standing, where it would go, and what it would
+touch. Axis-aligned boxes on a plane, no rotation; nothing is refused for not fitting.
+
 Saving a world and putting it back (2026-12-21): `saveDatabase()` returns the bytes of everything the
 engine holds (every table, the timeline, the clock), and `loadDatabase(bytes)` makes the engine hold
 exactly that, replacing what it had and bringing the schema up to date, so a world restored and then run

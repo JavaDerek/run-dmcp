@@ -24,6 +24,7 @@ import { declareTimeAxis, currentStoryTime, setStoryTime } from "../../timeline/
 import { replay } from "../../timeline/replay.js";
 import { changesWithin } from "../../timeline/changes.js";
 import { timelineDivergences } from "../../timeline/checkpoint.js";
+import { createExtent, fitsOn } from "../../timeline/extents.js";
 
 describe("saving and loading a database", () => {
   let gameId: string;
@@ -143,5 +144,19 @@ describe("saving and loading a database", () => {
     expect(() => loadDatabase(new Uint8Array([1, 2, 3, 4]))).toThrow(/database/i);
     expect(() => loadDatabase(new Uint8Array(0))).toThrow(/database/i);
     expect(grainNow()).toBe(10);
+  });
+
+  it("sizes survive a save and load: what fits is the same afterwards (2026-12-21)", () => {
+    createExtent({ gameId, subjectId: granary, width: 5, depth: 4, height: 2.5 });
+    createExtent({ gameId, subjectId: sack, width: 1, depth: 1, onId: granary, x: 0, y: 0 });
+    const probe = () => fitsOn({ gameId, t: now(), regionId: granary, width: 1, depth: 1 });
+    const original = probe();
+    expect(original).toEqual({ fits: true, x: 1, y: 0, touching: [], tooBig: false });
+    const bytes = saveDatabase();
+    closeDatabase();
+    process.env.DMCP_DB_PATH = ":memory:";
+    loadDatabase(bytes);
+    expect(probe()).toEqual(original);
+    expect(timelineDivergences(gameId)).toEqual([]);
   });
 });

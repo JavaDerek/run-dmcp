@@ -275,6 +275,30 @@ export function initializeSchema(options?: { migrations?: readonly SchemaMigrati
     )
   `);
 
+  // Extents (2026-12-21): what a thing measures. One row per thing (a
+  // location, item, spot or character, by id): a footprint (width by depth, on
+  // a plane), optionally a height, optionally where it stands (x, y: its
+  // near corner, measured from the near corner of what it is on) and what it
+  // is on (on_id), and optionally the height of the surface its top offers
+  // (top_height) -- a surface has the footprint of the thing. All are columns
+  // of a projected table, so one substrate versions them. The engine only
+  // does arithmetic on axis-aligned boxes; it never enforces a fit.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS extents (
+      id TEXT PRIMARY KEY,
+      game_id TEXT NOT NULL,
+      subject_id TEXT NOT NULL,
+      width REAL NOT NULL,
+      depth REAL NOT NULL,
+      height REAL,
+      on_id TEXT,
+      x REAL,
+      y REAL,
+      top_height REAL,
+      FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+    )
+  `);
+
   // Which spot a character is on (nullable; NULL mints no fact for existing rows)
   try {
     db.exec(`ALTER TABLE characters ADD COLUMN spot_id TEXT`);

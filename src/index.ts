@@ -110,6 +110,10 @@ export type { RatedResource } from "./timeline/rates.js";
 // spots a way passes over, and a holder's things put down. Rows, never verdicts.
 export { createSpot, spotsAt, occupantsAlongWay, returnHeldItems } from "./timeline/spots.js";
 export type { Spot, SpotRow, WayRow } from "./timeline/spots.js";
+// Extents (2026-12-21): what a thing measures, where it stands on what it is
+// on, and whether a thing of a given size fits there. Boxes on a plane, rows.
+export { createExtent, extentsOn, fitsOn } from "./timeline/extents.js";
+export type { Extent, ExtentRow, FitRow } from "./timeline/extents.js";
 
 // The narration constraint (design §5.2b/§5.2c, GitHub issues #11 and #12)
 // -- the outbound half of authority, and the half with two consumers.

@@ -16,13 +16,18 @@ import { getDatabase } from "../db/connection.js";
  *   spots.anchor_item_id     -> an item of the game
  *   spots.way                -> a JSON list of distinct spots of the game
  *   spots.capacity           -> a whole number >= 0
+ *   extents.subject_id       -> a location, item, spot or character of the game
+ *   extents.on_id            -> likewise, or none
+ *   extents.width, depth     -> a finite number above 0
+ *   extents.height, top_height -> none, or a finite number of at least 0
+ *   extents.x, y             -> none, or a finite number
  *
  * `way` is parsed as JSON data this codebase wrote (a list of ids), never
  * read as language.
  */
 type Value = string | number | null;
 
-function exists(table: "spots" | "locations" | "items", id: string, gameId: string): boolean {
+function exists(table: "spots" | "locations" | "items" | "entities", id: string, gameId: string): boolean {
   return getDatabase().prepare(`SELECT 1 FROM ${table} WHERE id = ? AND game_id = ?`).get(id, gameId) !== undefined;
 }
 
@@ -55,6 +60,10 @@ export function parseWay(value: Value, gameId: string, selfId?: string): string[
   return ids;
 }
 
+function isSizedThing(id: string, gameId: string): boolean {
+  return getDatabase().prepare(`SELECT 1 FROM entities WHERE id = ? AND game_id = ? AND kind IN ('location','item','spot','character')`).get(id, gameId) !== undefined;
+}
+
 /** Checks one column's value, if it is one of the referring columns above. */
 export function assertReference(params: { table: string; column: string; value: Value; gameId: string; entityId?: string }): void {
   const { table, column, value, gameId, entityId } = params;
@@ -75,6 +84,23 @@ export function assertReference(params: { table: string; column: string; value: 
   } else if (table === "spots" && column === "capacity") {
     if (value !== null && (typeof value !== "number" || !Number.isInteger(value) || value < 0)) {
       refuse("a spot's capacity", `must be a whole number of at least 0, got ${JSON.stringify(value)}`);
+    }
+  } else if (table === "extents" && (column === "subject_id" || column === "on_id")) {
+    if (value === null && column === "on_id") return;
+    if (typeof value !== "string" || !isSizedThing(value, gameId)) {
+      refuse(`an extent's ${column === "subject_id" ? "subject" : "base"}`, `'${String(value)}' is no location, item, spot or character of game '${gameId}'`);
+    }
+  } else if (table === "extents" && (column === "width" || column === "depth")) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      refuse(`an extent's ${column}`, `must be a finite number above 0, got ${JSON.stringify(value)}`);
+    }
+  } else if (table === "extents" && (column === "height" || column === "top_height")) {
+    if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) {
+      refuse(`an extent's ${column}`, `must be a finite number of at least 0, got ${JSON.stringify(value)}`);
+    }
+  } else if (table === "extents" && (column === "x" || column === "y")) {
+    if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) {
+      refuse(`an extent's ${column}`, `must be a finite number, got ${JSON.stringify(value)}`);
     }
   }
 }
