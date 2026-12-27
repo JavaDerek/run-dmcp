@@ -674,6 +674,38 @@ or a role that is given a closed vocabulary will reach for it (see "a reader cho
 reliably answer none", above). Verification scopes, status fields and schema names are a closed vocabulary like any
 other. Keep them in the surfaces that are about the engine, and out of every surface that is a person speaking.
 
+## Lesson: a description of a character a model speaks as carries no line for it to deliver
+
+The concrete incident: a game where a model answers as a foreign head of government, from a short sketch of who that
+person is and what has been said to them. The sketch had just been rewritten into plain behaviour, to take figures of
+speech out of it, and one clause came out as "Asks for names, places and dates". The author meant a cast of mind:
+someone who wants specifics. The model was given a line. Over the next day that leader opened answer after answer by
+asking the caller to state, for the record, their name, their place and the date, a thing no head of government says
+to another on the telephone.
+
+It was measured by replaying six recorded questions four times each, with the sketch as it was and with that clause
+changed to "Prefers specifics to generalities" and nothing else touched. With the old clause the leader asked for a
+name with a place or a date in 12 of 24 answers. With the new one it did so in 4 of 24, and all four were on the one
+question whose recorded history already held the leader's own two earlier answers asking exactly that. On the other
+five questions it was 8 of 20 before and 0 of 20 after, and three of those five had the line once in their history.
+
+So, two things. **Describe how the character thinks, what they care about and how they carry themselves; never what
+they ask for, demand or habitually say.** A clause that names a speech act and its object is read as a part to play,
+and it is played on every turn, whatever was put to the character. This is the same family as "a character's values
+and its readiness to act are separate sentences" above, where an act word in a value sentence decided the act, and
+as "a character is handed only what the character would know": everything in a role prompt is something the
+character may say, and that includes the character's own description. A guard is cheap and is not language
+understanding: a short list of speech verbs (ask, demand, request) searched for in every description a model speaks
+as is a literal check of our own words in our own text.
+
+**And a character's own record teaches it the line again.** Where a model is shown what it said before, a line it
+has delivered twice is one it delivers a third time (4 of 4 here), with the description that caused it already
+corrected; a line it had delivered once was not repeated (0 of 12). After fixing a description, expect a world played
+at length under the old one to keep the habit, and count the fix in a fresh one as well as on replays.
+
+Not measured: whether a narrator who voices many characters from such descriptions does the same. The incident and
+the count are about a model that answers as the one character.
+
 ## Checklist before you ship a `createTurnReader` question set
 
 - For every `(effect, property)` combination your effects layer accepts, can you point to the exact
@@ -919,6 +951,12 @@ Everything in a role prompt is something the character may say. Render a commitm
 the commitment and the party it binds, never with the engine's note on how it will be checked; keep verification
 scopes, status fields and schema names in the referee's and the staff's surfaces. See run-dmcp's
 `docs/AUTHORING-GUIDE.md`.
+## A description of a character a model speaks as carries no line to deliver
+
+Say how the character thinks and carries themselves, never what they ask for, demand or habitually say: "asks for
+names, places and dates" was delivered as a line in half of all answers, and "prefers specifics to generalities" in
+none, except where the character's own record already held the line twice: there it is repeated after the fix.
+See run-dmcp's `docs/AUTHORING-GUIDE.md`.
 ```
 
 ## Provenance
@@ -1005,3 +1043,7 @@ Entry of 2026-11-08, from the private telephone-call consumer's owner playtest: 
 repeated the engine's verification note for a commitment to the player, in character, because the note had been
 placed in its prompt; the repair rendered the same terms a second way for the character, without the note, and
 the lesson above is its general form.
+
+Entry of 2026-12-27, from the same private telephone-call consumer: a foreign leader answered by its own model asked
+the caller to state a name, a place and the date, because its sketch said it asks for them; the count is of six
+recorded questions replayed four times each way on one local model, single clause changed.
