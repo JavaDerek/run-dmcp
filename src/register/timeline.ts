@@ -9,6 +9,17 @@ import { declareIrreversible, listIrreversibleFacts } from "../timeline/irrevers
 import { exportTimelineToFile, importTimelineFromFile } from "../timeline/export.js";
 import { changesWithin } from "../timeline/changes.js";
 import { narrationConstraintAt } from "../timeline/narration.js";
+import {
+  attachToExternalEntry,
+  commitExternalTurn,
+  externalCheckpointBytes,
+  externalEntries,
+  externalHead,
+  openExternalRecord,
+  recordExternalImprovised,
+  takeBackExternalTurn,
+} from "../timeline/externalRecord.js";
+import { LIMITS } from "../utils/validation.js";
 
 const log = createLogger("timeline");
 
@@ -47,6 +58,26 @@ const timeAxisSchema = z.discriminatedUnion("kind", [
     unit: z.string().min(1).max(100).describe("What is being counted (e.g. 'turn', 'tick')."),
   }),
 ]);
+
+/** A fresh schema each call: a shared instance is published as a `$ref`. */
+const idString = () => z.string().max(100);
+const checkpointBase64 = () => z.string().base64().max(LIMITS.EMBEDDED_DATA_MAX);
+const textString = () => z.string().max(LIMITS.NARRATIVE_MAX);
+const detailString = () =>
+  z
+    .string()
+    .max(LIMITS.CONTENT_MAX)
+    .optional()
+    .describe("Your own JSON object to keep with the entry. Stored and handed back, never read.");
+
+function parseDetail(detail: unknown): Record<string, unknown> | undefined {
+  if (detail === undefined) return undefined;
+  const parsed: unknown = JSON.parse(detail as string);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("detail must be a JSON object");
+  }
+  return parsed as Record<string, unknown>;
+}
 
 export function registerTimelineTools(server: McpServer) {
   server.registerTool(
@@ -391,9 +422,7 @@ export function registerTimelineTools(server: McpServer) {
     }
   );
 
-  // Issue #40: a principal is due to act. The engine records whose turn it
-  // is and refuses an out-of-turn `resolve`; it never runs a turn.
-  const turnTool = (name: string, description: string, inputSchema: Record<string, z.ZodTypeAny>, annotations: typeof ANNOTATIONS.READ_ONLY, run: (args: Record<string, unknown>) => unknown) =>
+  const jsonTool = (name: string, description: string, inputSchema: Record<string, z.ZodTypeAny>, annotations: typeof ANNOTATIONS.READ_ONLY, run: (args: Record<string, unknown>) => unknown) =>
     server.registerTool(name, { description, inputSchema, annotations }, async (args: Record<string, unknown>) => {
       try {
         return { content: [{ type: "text" as const, text: JSON.stringify(run(args), null, 2) }] };
@@ -403,7 +432,9 @@ export function registerTimelineTools(server: McpServer) {
       }
     });
 
-  turnTool(
+  // Issue #40: a principal is due to act. The engine records whose turn it
+  // is and refuses an out-of-turn `resolve`; it never runs a turn.
+  jsonTool(
     "declare_turn_order",
     "Declare which entities act, in what cycle, one per t on this game's counter axis from fromT onward. Append-only: " +
       "to change the order, declare again from a later t -- earlier turns keep answering as they did. Once declared, a resolve " +
@@ -417,7 +448,7 @@ export function registerTimelineTools(server: McpServer) {
     (a) => declareTurnOrder({ gameId: a.gameId as string, principals: a.principals as string[], fromT: a.fromT as number })
   );
 
-  turnTool(
+  jsonTool(
     "due_at",
     "Who is due to act at t under this game's declared turn order -- any t, past included -- with the round and " +
       "position in the cycle. {due: null} when no declaration covers t.",
@@ -426,11 +457,138 @@ export function registerTimelineTools(server: McpServer) {
     (a) => dueAt({ gameId: a.gameId as string, t: a.t as number }) ?? { due: null }
   );
 
-  turnTool(
+  jsonTool(
     "advance_turn",
     "Move this game's clock to the next turn and say who is due there. Moves time only; runs nothing.",
     { gameId: z.string().max(100).describe("The game ID") },
     ANNOTATIONS.UPDATE,
     (a) => advanceTurn({ gameId: a.gameId as string })
+  );
+
+  // DESIGN.md §5.9: turns an EXTERNAL resolver decided. The resolver is the
+  // caller's; these keep what it returned. Replay needs the resolver itself,
+  // so it is the library function `replayExternalRecord` and not a tool.
+  const gameIdOf = () => idString().describe("The game ID");
+
+  jsonTool(
+    "open_external_record",
+    "Open a game's record of turns decided by your own resolver, with its first checkpoint (opaque bytes, base64) " +
+      "and the text it gave. A record already open is returned unchanged.",
+    { gameId: gameIdOf(), checkpoint: checkpointBase64(), text: textString() },
+    ANNOTATIONS.IDEMPOTENT_UPDATE,
+    (a) =>
+      openExternalRecord({
+        gameId: a.gameId as string,
+        checkpoint: Buffer.from(a.checkpoint as string, "base64"),
+        text: a.text as string,
+      })
+  );
+
+  jsonTool(
+    "get_external_head",
+    "The checkpoint the record stands at, the turn that produced it, and the entry id to give as `after` next.",
+    { gameId: gameIdOf() },
+    ANNOTATIONS.READ_ONLY,
+    (a) => externalHead(a.gameId as string)
+  );
+
+  jsonTool(
+    "commit_external_turn",
+    "Record what your resolver returned from one position. A position is resolved once: the same turnId again " +
+      "returns the first result, and any other turnId is refused. Several commands in one turn are several calls " +
+      "under one turnId, each naming the entry before it.",
+    {
+      gameId: gameIdOf(),
+      turnId: idString().describe("Your id for the turn."),
+      after: idString().nullable().describe("The head's entryId you resolved from; null at the opening."),
+      from: idString().describe("The checkpoint reference you resolved from."),
+      input: textString().describe("The input as it was typed."),
+      command: textString().describe("The command your resolver was given."),
+      to: checkpointBase64().describe("The checkpoint your resolver returned, base64."),
+      text: textString().describe("The original text your resolver returned."),
+      detail: detailString(),
+    },
+    ANNOTATIONS.IDEMPOTENT_UPDATE,
+    (a) =>
+      commitExternalTurn({
+        gameId: a.gameId as string,
+        turnId: a.turnId as string,
+        after: a.after as string | null,
+        from: a.from as string,
+        input: a.input as string,
+        command: a.command as string,
+        to: Buffer.from(a.to as string, "base64"),
+        text: a.text as string,
+        detail: parseDetail(a.detail),
+      })
+  );
+
+  jsonTool(
+    "record_external_improvised",
+    "Record something that changed no checkpoint. It is kept apart from the turns and moves nothing.",
+    {
+      gameId: gameIdOf(),
+      input: textString(),
+      from: idString().optional().describe("The checkpoint it happened at; the head's when omitted."),
+      detail: detailString(),
+    },
+    ANNOTATIONS.CREATE,
+    (a) =>
+      recordExternalImprovised({
+        gameId: a.gameId as string,
+        input: a.input as string,
+        from: a.from as string | undefined,
+        detail: parseDetail(a.detail),
+      })
+  );
+
+  jsonTool(
+    "attach_external_text",
+    "Add text to a recorded entry. The entry never changes, so asking your model again repeats no action.",
+    {
+      gameId: gameIdOf(),
+      entryId: idString(),
+      kind: idString().describe("Your own key for what the text is."),
+      text: textString(),
+      by: idString().optional().describe("Whoever you say it is from."),
+    },
+    ANNOTATIONS.CREATE,
+    (a) =>
+      attachToExternalEntry({
+        gameId: a.gameId as string,
+        entryId: a.entryId as string,
+        kind: a.kind as string,
+        text: a.text as string,
+        by: a.by as string | undefined,
+      })
+  );
+
+  jsonTool(
+    "take_back_external_turn",
+    "Take back the newest improvised entry, or else the last turn. Entries are marked undone, never removed.",
+    { gameId: gameIdOf() },
+    ANNOTATIONS.UPDATE,
+    (a) => takeBackExternalTurn(a.gameId as string)
+  );
+
+  jsonTool(
+    "list_external_entries",
+    "Every turn and improvised entry, in order, with what was attached to each.",
+    { gameId: gameIdOf(), includeUndone: z.boolean().optional().describe("Include entries taken back.") },
+    ANNOTATIONS.READ_ONLY,
+    (a) => externalEntries({ gameId: a.gameId as string, includeUndone: a.includeUndone as boolean | undefined })
+  );
+
+  jsonTool(
+    "get_external_checkpoint",
+    "The bytes of a checkpoint this record holds, base64, to hand to your resolver.",
+    { gameId: gameIdOf(), checkpoint: idString().describe("A checkpoint reference from this record.") },
+    ANNOTATIONS.READ_ONLY,
+    (a) => ({
+      checkpoint: a.checkpoint,
+      bytes: Buffer.from(
+        externalCheckpointBytes({ gameId: a.gameId as string, checkpoint: a.checkpoint as string })
+      ).toString("base64"),
+    })
   );
 }

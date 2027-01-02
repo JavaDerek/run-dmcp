@@ -24,7 +24,7 @@
 //       pre-split server did at the commit before this split began -- plus
 //       the tools added since, each added to the list below by hand in the
 //       commit that added it (issue #39: prepare_reading, verify_reading;
-//       issue #40: declare_turn_order, due_at, advance_turn; 223 now). That
+//       issue #40: declare_turn_order, due_at, advance_turn; 223 then). That
 //       snapshot was captured by running the OLD src/mcp-server.ts directly,
 //       before any file in this split moved, and is checked in below as a
 //       constant -- proof the refactor is behaviour-preserving, not a claim
@@ -190,6 +190,7 @@ const GOLDEN_TOOLS = [
   "apply_status_effect",
   "apply_theme_preset",
   "apply_update",
+  "attach_external_text",
   "auto_theme_game",
   "batch_create_npcs",
   "build_image_prompt",
@@ -201,6 +202,7 @@ const GOLDEN_TOOLS = [
   "check_knows_secret",
   "clear_pause_state",
   "clear_status_effects",
+  "commit_external_turn",
   "connect_locations",
   "contest",
   "create_ability",
@@ -261,6 +263,8 @@ const GOLDEN_TOOLS = [
   "get_effective_modifiers",
   "get_entity_tags",
   "get_export_styles",
+  "get_external_checkpoint",
+  "get_external_head",
   "get_external_update",
   "get_faction",
   "get_game_menu",
@@ -304,6 +308,7 @@ const GOLDEN_TOOLS = [
   "list_entities_missing_images",
   "list_entity_audio",
   "list_entity_images",
+  "list_external_entries",
   "list_external_updates",
   "list_factions",
   "list_game_audio",
@@ -341,12 +346,14 @@ const GOLDEN_TOOLS = [
   "move_character",
   "narration_constraint_at",
   "next_turn",
+  "open_external_record",
   "pin_note",
   "prepare_pause",
   "prepare_reading",
   "present_choices",
   "push_external_update",
   "record_choice",
+  "record_external_improvised",
   "reject_update",
   "remove_combatant",
   "remove_resource_constraint",
@@ -378,6 +385,7 @@ const GOLDEN_TOOLS = [
   "start_combat",
   "store_audio",
   "store_image",
+  "take_back_external_turn",
   "tick_ability_cooldowns",
   "tick_status_durations",
   "transfer_item",
@@ -458,8 +466,8 @@ function surfaceOf(server: unknown): Surface {
 describe("the golden surface: the split changed nothing an MCP client can observe", () => {
   const full = surfaceOf(createFullMcpServer());
 
-  it("registers exactly 223 tools, 1 resource, 11 resource templates, 7 prompts", () => {
-    expect(full.tools.length).toBe(223);
+  it("registers exactly 231 tools, 1 resource, 11 resource templates, 7 prompts", () => {
+    expect(full.tools.length).toBe(231);
     expect(full.resources.length).toBe(1);
     expect(full.resourceTemplates.length).toBe(11);
     expect(full.prompts.length).toBe(7);

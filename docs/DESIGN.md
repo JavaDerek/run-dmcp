@@ -531,6 +531,34 @@ empty it is. A piece standing on the region with no `x`, `y` has no place and is
 rotation, no stacking: a caller that wants those asks twice. `extentsOn({ gameId, t, onId })` lists what
 stands on something, as rows.
 
+### 5.9 A record of turns an external resolver decided (2027-01-01)
+
+§5.2a's `resolve` serves a world whose rules are mechanics registered in this engine. A caller whose
+rules run elsewhere, as a pure function from a saved state and an input to a new state and some text,
+needs the same ownership of what happened without the engine ever holding those rules. The engine
+owns the record; it does not run the resolver, and it reads nothing it is given. A **checkpoint** here
+is that caller's saved state: opaque bytes, referred to by their SHA-256. (Unrelated to §11's Phase 1
+checkpoint.)
+
+- **One record per game**, opened with a first checkpoint and text.
+- **A turn is committed once**: turn id, the position it resolved from, that checkpoint, the input as
+  typed, the command the resolver was given, the new checkpoint, the resolver's text, and the caller's
+  own opaque `detail`.
+- **One resolve per position.** A position is the opening or a live turn entry. The same turn id at a
+  position returns what was first recorded; any other is refused, so two callers cannot fork a record
+  by accident. It is the position, not the checkpoint's bytes, because a turn may leave them unchanged.
+- **Attachments** are added afterwards and never change the entry, so regenerating words repeats no
+  action.
+- **Improvised entries** change no checkpoint and are a different kind from turns.
+- **Take-back** removes nothing: it marks the newest improvised entry alone, or else the last turn
+  and whatever followed its start, and frees the position.
+- **Replay** is given the resolver and returns rows where it differed, never a verdict.
+
+**Why `events` and no table.** An entry is never changed once written, which `events` already enforces
+by trigger, and the head is a query over the entries rather than a second version of anything (§5.4).
+Export, import and a saved database carry the record with no new code. On the engine's own `sequence`
+axis each write ticks `t` once, as a projected write does; a declared axis is left to its owner.
+
 ---
 
 ## 6. The boundary that keeps both systems honest
@@ -632,7 +660,7 @@ without a real caller) and what keeps this from becoming a licence to build for 
 
 | Layer | Contains | Why |
 |---|---|---|
-| **Core** | entities, facts, events, `replay(t)`, `changes_within(t0,t1)`, the constraint family, the resolve protocol and constraint, timeline export, the turn reader, the state-to-text projection *mechanism*, declared rules and conditions (#41), a declared turn order (#40) | Generic, with at least one real caller. Not narrative furniture. |
+| **Core** | entities, facts, events, `replay(t)`, `changes_within(t0,t1)`, the constraint family, the resolve protocol and constraint, timeline export, the turn reader, the state-to-text projection *mechanism*, declared rules and conditions (#41), a declared turn order (#40), the record of externally resolved turns (§5.9) | Generic, with at least one real caller. Not narrative furniture. |
 | **Core, and this is the correction** | factions, relationships-with-history, secrets, resources, locations, items | brink's spine. If these go up into the RPG layer, brink cannot consume the package without dragging the RPG layer with it — which defeats the split. They are entity/property concepts, not RPG ones. |
 | **RPG layer** | dice, combat, abilities, status effects, random tables, quests | Genuinely game-shaped. Optional dependency. |
 | **brink** | the eight mechanics, prestige, DEFCON, flashpoints, cohesion, crises, compellence, accords, occupation, seats, GM persona, situation room, refresh pipeline | Geopolitical content. Never in the engine. |

@@ -67,6 +67,23 @@ exactly that, replacing what it had and bringing the schema up to date, so a wor
 gives what the original would have. For a caller whose units follow one another across processes
 (a day after a day, with the database in memory). The bytes are a copy; the caller keeps them.
 
+Turns decided outside the engine (2027-01-01, DESIGN.md §5.9): when a world's rules run somewhere
+else, as a function from a saved state and an input to a new state and some text, the engine can own
+what happened without holding the rules. `openExternalRecord`, `commitExternalTurn` (one resolve per
+position: the same turn id again returns the first result, another is refused),
+`attachToExternalEntry`, `recordExternalImprovised`, `takeBackExternalTurn`, `externalHead`,
+`externalEntries`, `externalCheckpointBytes` and `replayExternalRecord` (give it your resolver; it
+returns the rows where it differed). Checkpoints are opaque bytes that nothing here reads. Each is
+also a tool, except replay, which needs your resolver.
+
+```ts
+const head = externalHead(gameId);
+const saved = externalCheckpointBytes({ gameId, checkpoint: head.checkpoint });
+const result = myResolver(saved, command); // yours, and unknown to the engine
+commitExternalTurn({ gameId, turnId, after: head.entryId, from: head.checkpoint,
+  input, command, to: result.checkpoint, text: result.text });
+```
+
 **There is one versioning substrate, and it is the timeline.** A resource's value is a constrained
 numeric fact: declared constraints (`bounded`, `monotonic`, conserved sets, `irreversible`) are
 checked at a single choke point, and "what did this value used to be" is answered by the fact

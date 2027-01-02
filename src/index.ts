@@ -101,6 +101,34 @@ export type { IrreversibleFact } from "./timeline/irreversible.js";
 export type { SetTransition, CreatedEntity, DestroyedEntity } from "./timeline/constrained.js";
 export { openingEventId, factIntervalsOpenedBy } from "./timeline/provenance.js";
 export type { FactProvenance, FactInterval } from "./timeline/provenance.js";
+// The record of turns an EXTERNAL resolver decided (2027-01-01, DESIGN.md
+// §5.9): checkpoints as opaque bytes, one resolve per position, attachments,
+// improvised entries kept apart, take-back and replay, all as `events` rows.
+export {
+  openExternalRecord,
+  externalOpening,
+  externalHead,
+  externalEntries,
+  externalCheckpointBytes,
+  externalCheckpointRef,
+  commitExternalTurn,
+  recordExternalImprovised,
+  attachToExternalEntry,
+  takeBackExternalTurn,
+  replayExternalRecord,
+  ExternalRecordError,
+} from "./timeline/externalRecord.js";
+export type {
+  ExternalEntry,
+  ExternalTurnEntry,
+  ExternalImprovisedEntry,
+  ExternalAttachment,
+  ExternalDetail,
+  ExternalOpening,
+  ExternalHead,
+  ExternalRecordRefusal,
+  ExternalReplayDifference,
+} from "./timeline/externalRecord.js";
 // Numbers that move at a rate over elapsed time (2026-12-20): a helper for a
 // resolve mechanic's `adjudicate`. The caller's rates stay the caller's; the
 // engine supplies only the arithmetic, clamped to the DECLARED bounds.

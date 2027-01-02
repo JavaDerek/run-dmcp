@@ -120,7 +120,7 @@ C4Container
     Container(media, "Media store", "Filesystem: images/ and audio/ beside the database", "Image and audio blobs the database points at by relative path.")
   }
 
-  Rel(host, app, "spawns; calls 223 tools, 1 resource, 11 resource templates, 7 prompts", "MCP JSON-RPC over stdio")
+  Rel(host, app, "spawns; calls 231 tools, 1 resource, 11 resource templates, 7 prompts", "MCP JSON-RPC over stdio")
   Rel(viewer, spa, "uses", "browser")
   Rel(app, spa, "serves the bundle and the index.html fallback", "HTTP, express.static")
   Rel(spa, app, "reads state; subscribes to live updates; loads image bytes", "HTTP GET /api/*, SSE /api/games/:id/subscribe, GET /images/:id/file")
@@ -277,7 +277,7 @@ flowchart LR
 
   subgraph register["src/register — tier 2: MCP registration"]
     domainReg["18 domain register modules<br/>core · world · character · inventory · narrative<br/>resources · time · secrets · relationships · tags<br/>factions · notes · pause · images · audio<br/>display · batch · (reader)"]
-    tlReg["timeline.ts<br/>13 tools: replay_world_at, changes_within,<br/>export/import_timeline, declare_time_axis,<br/>declare_fact_irreversible, narration_constraint_at,<br/>declare_turn_order, due_at, advance_turn …"]
+    tlReg["timeline.ts<br/>21 tools: replay_world_at, changes_within,<br/>export/import_timeline, declare_time_axis,<br/>declare_fact_irreversible, narration_constraint_at,<br/>declare_turn_order, due_at, advance_turn …"]
     condReg["resolve.ts · conditions.ts · render.ts<br/>resolve, list_mechanics · conditions_at · render_state_at<br/>(only when mechanics / rules / vocabulary are injected)"]
     readerReg["reader.ts<br/>prepare_reading · verify_reading"]
     resReg["mcp-resources.ts<br/>dmcp:// URIs: 1 resource, 9 templates"]
@@ -356,12 +356,12 @@ it is one domain module among the rest, not an orchestrator.
 | audio | 11 | stored audio, voice references |
 | display | 10 | display config and theme presets for the viewer |
 | batch | 4 | multi-entity conveniences composed from the above |
-| timeline | 13 | the level-3.1 read and declaration surface |
+| timeline | 21 | the level-3.1 read and declaration surface, and the record of externally resolved turns (DESIGN §5.9, `timeline/externalRecord.ts`) |
 | reader | 2 | prepare and verify a reading |
 | resolve, conditions, render | 2 + 1 + 1 | conditional, see above |
 | mcp-resources | 0 tools; 1 resource + 9 templates | read-only `dmcp://` views |
 
-Unconditional core tools: **183**. With every optional feature injected: 187. Tool names are the
+Unconditional core tools: **191**. With every optional feature injected: 195. Tool names are the
 published API and change with issues; the authority is `tools/list` on a running server and the
 golden set in `src/__tests__/layerBoundary.test.ts`, not this table.
 
@@ -424,7 +424,7 @@ flowchart LR
 Three things are worth knowing that the directory listing does not show:
 
 - **It adds 40 tools, 2 resource templates and 7 prompts**, and the union with the core is exactly
-  the 223 / 1 / 11 / 7 golden surface `layerBoundary.test.ts` pins. The same test walks the runtime
+  the 231 / 1 / 11 / 7 golden surface `layerBoundary.test.ts` pins. The same test walks the runtime
   import graph from `src/index.ts` and fails, naming the chain, if core ever reaches into `src/rpg/`.
 - **Its tables live in the core schema file.** `quests`, `combats`, `random_tables`, `abilities`
   and `status_effects` are created unconditionally by `src/db/schema.ts`. The core/tabletop split is
@@ -534,7 +534,7 @@ when it is crossed, and the test is the durable record; this document is the map
 |---|---|---|
 | Library imports start nothing; only `bin` opens, binds or connects | `src/__tests__/entrypoints.test.ts` | A child process importing `src/index.ts` cannot exit |
 | Mechanism entries never load the MCP SDK, register modules or express | `src/__tests__/assemblyBoundary.test.ts` | Names the runtime import chain |
-| Core never reaches `src/rpg/`; core + tabletop = 223 / 1 / 11 / 7, disjoint | `src/__tests__/layerBoundary.test.ts` | Names the chain, or the diff against the golden surface |
+| Core never reaches `src/rpg/`; core + tabletop = 231 / 1 / 11 / 7, disjoint | `src/__tests__/layerBoundary.test.ts` | Names the chain, or the diff against the golden surface |
 | A consumer can drive a whole world through library calls, with its own tables via the migration hook | `src/__tests__/consumerSurface.test.ts` | The library-only path fails |
 | Every string input is bounded; no published `$ref` | `src/__tests__/schemaBounds.test.ts` | Walks the bytes of `tools/list` over an in-memory transport |
 | No consumer's vocabulary in the tree, tracked or untracked, except `docs/DESIGN.md` -- all three consumers', by role: the turn-based one with a player, the one with no player and units of duration, and the two-principal one in one location | `src/__tests__/engineVocabulary.test.ts` | Names the file and the word |
